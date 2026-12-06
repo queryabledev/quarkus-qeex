@@ -1,0 +1,11 @@
+name: QEEX
+description: Build-time generated REST error catalogs
+metadata:
+  keywords:
+    - qeex
+    - rest
+    - error-catalog
+  guide: https://queryable.dev/docs/getting-started.html#qeex
+  categories:
+    - web
+  status: preview
