@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
+import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.Response;
 import dev.queryable.qeex.exceptions.DemoErrors;
 import dev.queryable.qeex.exceptions.QeexWebException;
@@ -69,6 +70,23 @@ public class DemoResource {
     @Path("/missing-greeting")
     public Response missingGreeting() {
         return errors.missingGreeting().toResponse();
+    }
+
+    @GET
+    @Path("/branching")
+    public Response branching(@QueryParam("invalid") boolean invalid) throws Exception {
+        if (invalid) {
+            throw errors.badHello("world");
+        }
+        var error = errors.missingGreeting();
+        return error.toResponse();
+    }
+
+    @GET
+    @Path("/discarded")
+    public Response discarded() {
+        errors.badHello("unused");
+        return Response.noContent().build();
     }
 
     @GET

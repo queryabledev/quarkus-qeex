@@ -25,6 +25,8 @@ Quarkus generates an injectable implementation for each catalog and registers th
 - [Return RFC 9457 Problem Details](#return-rfc-9457-problem-details)
   - [Throw a problem from an endpoint](#throw-a-problem-from-an-endpoint)
   - [Try it in the integration test app](#try-it-in-the-integration-test-app)
+- [OpenAPI integration](#openapi-integration)
+  - [Document errors from multiple branches](#document-errors-from-multiple-branches)
 - [Catalogs in a separate Maven module](#catalogs-in-a-separate-maven-module)
 - [Migrating from the Queryable Maven plugin](#migrating-from-the-queryable-maven-plugin)
 
@@ -42,7 +44,7 @@ In your Quarkus application, keep the Quarkus 4 BOM and Maven plugin. Add the QE
 <dependency>
     <groupId>dev.queryable.qeex</groupId>
     <artifactId>quarkus-qeex</artifactId>
-    <version>1.0.0</version>
+    <version>1.1.0</version>
 </dependency>
 ```
 
@@ -342,6 +344,38 @@ curl -i http://localhost:8080/errors/missing-greeting
 ```
 
 The first request returns HTTP 422 with an English translation, an occurrence URI, and the `hello` extension member. Its catalog method declares HTTP 400, which the demo's configuration overrides. The second returns HTTP 404 with `type: about:blank` and omits the JSON `language` field. Both responses use `application/problem+json`. [Demo configuration](integration-tests/src/main/resources/application.properties)
+
+## OpenAPI integration
+
+Starting in QEEX 1.1.0, when an application includes `quarkus-smallrye-openapi`, QEEX automatically adds catalog error responses to the OpenAPI document served by the application, typically at `/q/openapi`. Use the usual QEEX catalog annotations and REST endpoints. QEEX preserves responses already documented with `@APIResponse`. [Quarkus OpenAPI guide](https://quarkus.io/guides/openapi-swaggerui/)
+
+### Document errors from multiple branches
+
+An endpoint can throw one catalog error and return another with `toResponse()`. The example assumes an injected catalog whose `badHello` and `missingGreeting` methods both use `@QeexProblemJson`.
+
+```java
+@GET
+@Path("/hello")
+public Response hello(@QueryParam("invalid") boolean invalid) throws QeexWebException {
+    if (invalid) {
+        throw errors.badHello("world");
+    }
+    return errors.missingGreeting().toResponse();
+}
+```
+
+The build-time bytecode analysis follows both branches and identifies the catalog method that supplies each response. This also applies if both branches return `toResponse()`, or if the endpoint stores the error in a local variable before throwing or returning it.
+
+With the demo configuration, the OpenAPI operation describes both outcomes.
+
+| Status | Catalog method | Media type |
+| --- | --- | --- |
+| `404` | `missingGreeting()` | `application/problem+json` |
+| `422` | `badHello("world")` | `application/problem+json` |
+
+The catalog declares status 400 for `badHello`, and the demo's `qeex.problems[0].status` overrides it to 422. QEEX identifies catalog methods and payload formats at build time. It applies the effective configuration when the OpenAPI document is initialized at application startup. Calls to `@QeexMessage` methods use the original QEEX schema and `application/json`.
+
+A broad declaration such as `throws Exception` still allows QEEX to infer direct catalog calls in the endpoint body. If the analysis identifies no specific error and the endpoint declares `QeexWebException` or `QeexProblemException`, QEEX adds a generic `default` response. For errors produced in service methods or other indirect calls, use `@APIResponse` when you need an exact status in the document.
 
 ## Catalogs in a separate Maven module
 

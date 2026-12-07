@@ -79,7 +79,8 @@ class QeexProcessor {
     }
 
     @BuildStep
-    void generateCatalogs(CombinedIndexBuildItem combinedIndex, BuildProducer<GeneratedBeanBuildItem> beans) {
+    void generateCatalogs(CombinedIndexBuildItem combinedIndex, BuildProducer<GeneratedBeanBuildItem> beans,
+            BuildProducer<QeexCatalogMethodBuildItem> catalogMethods) {
         IndexView index = combinedIndex.getIndex();
         var output = new GeneratedBeanGizmoAdaptor(beans);
         for (AnnotationInstance bundle : index.getAnnotations(BUNDLE)) {
@@ -116,6 +117,8 @@ class QeexProcessor {
                     if (code < 100 || code > 599) {
                         throw invalid(method, "invalid HTTP status " + code);
                     }
+                    catalogMethods.produce(new QeexCatalogMethodBuildItem(catalog.name().toString(), method.name(),
+                            method.descriptor(), id, code, problem));
                     var body = implementation.getMethodCreator(MethodDescriptor.of(method));
                     ResultHandle[] arguments = new ResultHandle[method.parametersCount()];
                     for (int i = 0; i < arguments.length; i++) {

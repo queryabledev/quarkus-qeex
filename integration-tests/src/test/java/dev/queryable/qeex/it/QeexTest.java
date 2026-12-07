@@ -215,6 +215,37 @@ class QeexTest {
         assertEquals(404, JSON.readTree(typedProblem.toJson()).get("status").asInt());
     }
 
+    @Test
+    void documentsOnlyErrorsThatCanLeaveAnEndpoint() throws Exception {
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            var response = client.send(request("/q/openapi").header("Accept", "application/json").build(),
+                    BodyHandlers.ofString());
+            assertEquals(200, response.statusCode());
+            var paths = JSON.readTree(response.body()).path("paths");
+            var branching = paths.path("/errors/branching").path("get").path("responses");
+            assertEquals("integer", branching.at("/404/content/application~1problem+json/schema/properties/status/type").asString());
+            assertEquals("uri-reference", branching.at("/422/content/application~1problem+json/schema/properties/type/format").asString());
+            assertTrue(branching.path("400").isMissingNode());
+            assertTrue(branching.path("default").isMissingNode());
+
+            var classic = paths.path("/errors/catalog").path("get").path("responses");
+            assertEquals("integer", classic.at("/404/content/application~1json/schema/properties/code/type").asString());
+            assertTrue(classic.at("/404/content/application~1problem+json").isMissingNode());
+
+            var discarded = paths.path("/errors/discarded").path("get").path("responses");
+            assertTrue(discarded.path("422").isMissingNode());
+            assertTrue(discarded.path("default").isMissingNode());
+
+            var invalid = client.send(request("/errors/branching?invalid=true").build(), BodyHandlers.ofString());
+            assertEquals(422, invalid.statusCode());
+            assertEquals("application/problem+json", invalid.headers().firstValue("Content-Type").orElseThrow());
+
+            var missing = client.send(request("/errors/branching").build(), BodyHandlers.ofString());
+            assertEquals(404, missing.statusCode());
+            assertEquals("application/problem+json", missing.headers().firstValue("Content-Type").orElseThrow());
+        }
+    }
+
     private HttpRequest.Builder request(String path) {
         return HttpRequest.newBuilder(base.resolve(path));
     }

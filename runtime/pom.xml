@@ -5,7 +5,7 @@
     <parent>
         <groupId>dev.queryable.qeex</groupId>
         <artifactId>quarkus-qeex-parent</artifactId>
-        <version>1.0.0</version>
+        <version>1.1.0</version>
     </parent>
     <artifactId>quarkus-qeex</artifactId>
     <name>Quarkus QEEX - Runtime</name>
@@ -22,6 +22,11 @@
         <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-jackson</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-smallrye-openapi</artifactId>
+            <scope>provided</scope>
         </dependency>
     </dependencies>
 

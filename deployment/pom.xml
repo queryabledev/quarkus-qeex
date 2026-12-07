@@ -5,7 +5,7 @@
     <parent>
         <groupId>dev.queryable.qeex</groupId>
         <artifactId>quarkus-qeex-parent</artifactId>
-        <version>1.0.0</version>
+        <version>1.1.0</version>
     </parent>
     <artifactId>quarkus-qeex-deployment</artifactId>
     <name>Quarkus QEEX - Deployment</name>
@@ -27,6 +27,10 @@
         <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-jackson-deployment</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.ow2.asm</groupId>
+            <artifactId>asm-analysis</artifactId>
         </dependency>
     </dependencies>
 
