@@ -1,4 +1,4 @@
-package dev.queryable.qeex.it;
+package dev.queryable.qeex.service.rs;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -7,7 +7,7 @@ import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.core.Response;
-
+import dev.queryable.qeex.exceptions.DemoErrors;
 import dev.queryable.qeex.exceptions.QeexWebException;
 
 @Path("/errors")

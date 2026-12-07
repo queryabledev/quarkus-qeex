@@ -1,4 +1,4 @@
-package dev.queryable.qeex.it;
+package dev.queryable.qeex.exceptions;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;

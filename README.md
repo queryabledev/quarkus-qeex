@@ -303,7 +303,7 @@ Problem Details responses carry `Content-Language`. The response also includes t
 
 ### Try it in the integration test app
 
-The demo catalog declares two `@QeexProblemJson` methods. The resource throws the first error and returns the second with `toResponse()`. [DemoErrors.java](integration-tests/src/main/java/dev/queryable/qeex/it/DemoErrors.java) · [DemoResource.java](integration-tests/src/main/java/dev/queryable/qeex/it/DemoResource.java)
+The demo catalog declares two `@QeexProblemJson` methods. The resource throws the first error and returns the second with `toResponse()`. [DemoErrors.java](integration-tests/src/main/java/dev/queryable/qeex/exceptions/DemoErrors.java) · [DemoResource.java](integration-tests/src/main/java/dev/queryable/qeex/service/rs/DemoResource.java)
 
 Build and start the demo from the repository root.
 
