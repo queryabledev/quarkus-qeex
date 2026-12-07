@@ -23,6 +23,7 @@ import jakarta.ws.rs.Priorities;
 import dev.queryable.qeex.annotations.QeexExceptionBundle;
 import dev.queryable.qeex.annotations.QeexMessage;
 import dev.queryable.qeex.annotations.QeexProblemJson;
+import dev.queryable.qeex.exceptions.QeexProblemException;
 import dev.queryable.qeex.exceptions.QeexWebException;
 import dev.queryable.qeex.runtime.CatalogErrors;
 import dev.queryable.qeex.runtime.DefaultExceptionMapper;
@@ -47,6 +48,7 @@ class QeexProcessor {
     private static final DotName MESSAGE = DotName.createSimple(QeexMessage.class);
     private static final DotName PROBLEM = DotName.createSimple(QeexProblemJson.class);
     private static final DotName EXCEPTION = DotName.createSimple(QeexWebException.class);
+    private static final DotName PROBLEM_EXCEPTION = DotName.createSimple(QeexProblemException.class);
     private static final MethodDescriptor CREATE_ERROR = MethodDescriptor.ofMethod(CatalogErrors.class, "create",
             QeexWebException.class, String.class, String.class, int.class, int.class, String.class, Object[].class);
     private static final MethodDescriptor CREATE_PROBLEM = MethodDescriptor.ofMethod(CatalogErrors.class, "createProblem",
@@ -127,9 +129,11 @@ class QeexProcessor {
                     if (problem) {
                         String type = uriReference(method, message, "type", "about:blank");
                         String instance = uriReference(method, message, "instance", "");
-                        body.returnValue(body.invokeStaticMethod(CREATE_PROBLEM, project, language, errorId, status,
+                        var error = body.invokeStaticMethod(CREATE_PROBLEM, project, language, errorId, status,
                                 body.load(type), body.load(stringValue(message, "title", "")),
-                                body.load(stringValue(message, "detail", "")), body.load(instance), parameters));
+                                body.load(stringValue(message, "detail", "")), body.load(instance), parameters);
+                        body.returnValue(method.returnType().name().equals(PROBLEM_EXCEPTION)
+                                ? body.checkCast(error, QeexProblemException.class) : error);
                     } else {
                         body.returnValue(body.invokeStaticMethod(CREATE_ERROR, project, language, errorId, status,
                                 body.load(stringValue(message, "message", "")), parameters));
@@ -155,10 +159,14 @@ class QeexProcessor {
                         || !signatures.add(method.name() + method.descriptor()) || !isAbstract(method.flags())) {
                     continue;
                 }
-                if (method.hasAnnotation(MESSAGE) == method.hasAnnotation(PROBLEM)
-                        || !method.returnType().name().equals(EXCEPTION)) {
-                    throw invalid(method, "abstract catalog methods must declare exactly one of @QeexMessage and "
-                            + "@QeexProblemJson and return QeexWebException");
+                boolean problem = method.hasAnnotation(PROBLEM);
+                if (method.hasAnnotation(MESSAGE) == problem) {
+                    throw invalid(method, "abstract catalog methods must declare exactly one of @QeexMessage and @QeexProblemJson");
+                }
+                DotName returnType = method.returnType().name();
+                if (!returnType.equals(EXCEPTION) && !(problem && returnType.equals(PROBLEM_EXCEPTION))) {
+                    throw invalid(method, problem ? "@QeexProblemJson requires QeexWebException or QeexProblemException"
+                            : "@QeexMessage requires QeexWebException");
                 }
                 methods.add(method);
             }

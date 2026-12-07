@@ -23,6 +23,7 @@ Quarkus generates an injectable implementation for each catalog and registers th
 - [Override errors in application.properties](#override-errors-in-applicationproperties)
   - [Configure unexpected errors](#configure-unexpected-errors)
 - [Return RFC 9457 Problem Details](#return-rfc-9457-problem-details)
+  - [Throw a problem from an endpoint](#throw-a-problem-from-an-endpoint)
   - [Try it in the integration test app](#try-it-in-the-integration-test-app)
 - [Catalogs in a separate Maven module](#catalogs-in-a-separate-maven-module)
 - [Migrating from the Queryable Maven plugin](#migrating-from-the-queryable-maven-plugin)
@@ -261,7 +262,12 @@ QEEX takes a declarative approach to Problem Details. Define the response with a
 
 For developers who prefer constructing problems through a builder API, the Quarkiverse extension offers `HttpProblem.builder()`. [quarkus-http-problem](https://github.com/quarkiverse/quarkus-http-problem)
 
-Use `@QeexProblemJson` on a catalog method and import it from `dev.queryable.qeex.annotations`. A catalog can contain methods that use either annotation. Throw the returned `QeexWebException` or call `toResponse()`.
+The catalog method annotation determines the format whether you throw the exception, call `toResponse()`, or call `toJson()` directly.
+
+- `@QeexMessage` produces the original QEEX JSON format.
+- `@QeexProblemJson` produces RFC 9457 Problem Details. The method can declare `QeexProblemException` explicitly. Catalog methods that declare the shared return type `QeexWebException` continue to work.
+
+A catalog can contain methods that use either annotation. Import `@QeexProblemJson` from `dev.queryable.qeex.annotations` and `QeexProblemException` from `dev.queryable.qeex.exceptions`.
 
 ```java
 @QeexProblemJson(
@@ -271,7 +277,7 @@ Use `@QeexProblemJson` on a catalog method and import it from `dev.queryable.qee
     title = "Bad hello request",
     detail = "Invalid greeting: %s"
 )
-QeexWebException badHello(String greeting);
+QeexProblemException badHello(String greeting);
 ```
 
 The HTTP response uses `application/problem+json`. Its `status` matches the HTTP status, and `detail` supports the same formatting as a QEEX message. The `id` identifies the entry for configuration overrides. Clients identify the problem type using `type`. If omitted, `type` defaults to `about:blank` and QEEX uses the HTTP status phrase when a title is available from the standard status table. Use `instance` to identify a specific occurrence. Omitted values for `detail` and `instance` are left out of the response.
@@ -300,6 +306,22 @@ With `Accept-Language: it`, the response for `badHello("world")` uses HTTP 422 a
 ```
 
 Problem Details responses carry `Content-Language`. The response also includes the JSON `language` field when the problem has templates for more than one language.
+
+### Throw a problem from an endpoint
+
+An endpoint can declare `throws Exception`. Quarkus selects the mapper using the actual exception instance, and `@QeexProblemJson` still determines the response format.
+
+```java
+@GET
+@Path("/hello")
+public void hello() throws Exception {
+    throw errors.badHello("world");
+}
+```
+
+This returns `application/problem+json` with HTTP 400 from the catalog annotation. With the override for error ID `105` shown above, the HTTP status and the JSON `status` field are both 422.
+
+The Java `throws` clause alone does not tell OpenAPI which catalog method supplies the error or which status and media type it returns.
 
 ### Try it in the integration test app
 

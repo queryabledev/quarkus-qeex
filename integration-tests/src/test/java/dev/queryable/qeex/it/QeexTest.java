@@ -1,6 +1,7 @@
 package dev.queryable.qeex.it;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.URI;
@@ -11,6 +12,10 @@ import java.net.http.HttpResponse.BodyHandlers;
 
 import org.junit.jupiter.api.Test;
 
+import jakarta.inject.Inject;
+
+import dev.queryable.qeex.exceptions.DemoErrors;
+import dev.queryable.qeex.exceptions.QeexProblemException;
 import io.quarkus.test.common.http.TestHTTPResource;
 import io.quarkus.test.junit.QuarkusTest;
 import tools.jackson.databind.JsonNode;
@@ -19,6 +24,9 @@ import tools.jackson.databind.json.JsonMapper;
 @QuarkusTest
 class QeexTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    @Inject
+    DemoErrors errors;
 
     @TestHTTPResource
     URI base;
@@ -186,6 +194,25 @@ class QeexTest {
             assertTrue(problem.path("detail").isMissingNode());
             assertTrue(problem.path("language").isMissingNode());
         }
+    }
+
+    @Test
+    void serializesDirectlyUsingTheCatalogAnnotation() {
+        var classic = errors.missing("world", 3);
+        var classicJson = JSON.readTree(classic.toJson());
+        assertEquals(404, classicJson.get("code").asInt());
+        assertEquals("Customer \"world\" not found after 3 attempts", classicJson.get("message").asString());
+        assertTrue(classicJson.path("status").isMissingNode());
+
+        var problem = assertInstanceOf(QeexProblemException.class, errors.badHello("world"));
+        var problemJson = JSON.readTree(problem.toJson());
+        assertEquals(422, problemJson.get("status").asInt());
+        assertEquals("Invalid greeting: world", problemJson.get("detail").asString());
+        assertTrue(problemJson.path("code").isMissingNode());
+        assertTrue(problemJson.path("message").isMissingNode());
+
+        QeexProblemException typedProblem = errors.missingGreeting();
+        assertEquals(404, JSON.readTree(typedProblem.toJson()).get("status").asInt());
     }
 
     private HttpRequest.Builder request(String path) {

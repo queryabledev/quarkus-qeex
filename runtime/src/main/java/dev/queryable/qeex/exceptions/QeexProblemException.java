@@ -49,6 +49,7 @@ public final class QeexProblemException extends QeexWebException {
                 .entity(toJson()).build();
     }
 
+    /** Serializes this error as an RFC 9457 Problem Details object. */
     @Override
     public String toJson() {
         Map<String, Object> payload = new LinkedHashMap<>();

@@ -60,6 +60,10 @@ public class QeexWebException extends Exception {
                 .entity(toJson()).build();
     }
 
+    /**
+     * Serializes a catalog error in the original QEEX JSON format.
+     * {@link QeexProblemException#toJson()} serializes RFC 9457 Problem Details.
+     */
     public String toJson() {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("projectName", projectName);

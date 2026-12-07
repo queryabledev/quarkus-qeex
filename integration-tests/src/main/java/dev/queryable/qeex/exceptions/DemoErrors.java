@@ -27,7 +27,7 @@ public interface DemoErrors {
     QeexWebException badHello(String greeting);
 
     @QeexProblemJson(id = 106, status = 404)
-    QeexWebException missingGreeting();
+    QeexProblemException missingGreeting();
 
     @QeexExceptionBundle(project = "DEMO")
     interface GlobalLanguage {
