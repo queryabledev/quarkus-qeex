@@ -1,5 +1,11 @@
 # Quarkus QEEX
 
+[![Build](https://github.com/queryabledev/quarkus-qeex/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/queryabledev/quarkus-qeex/actions/workflows/build.yml)
+[![GitHub release](https://img.shields.io/github/v/release/queryabledev/quarkus-qeex)](https://github.com/queryabledev/quarkus-qeex/releases/latest)
+[![Java 21](https://img.shields.io/badge/Java-21-blue)](#add-qeex-to-a-quarkus-4-project)
+[![Quarkus 4 baseline](https://img.shields.io/badge/Quarkus-4%20baseline-4695EB)](#add-qeex-to-a-quarkus-4-project)
+[![Apache License 2.0](https://img.shields.io/badge/License-Apache%202.0-blue)](LICENSE)
+
 Inspired by the typed message bundles in JBoss Logging Tools, QEEX brings that pattern to REST APIs. A Java interface gives each error a stable ID, an HTTP status, and a message template. Endpoints share the catalog, and clients can use the error ID even when the message is translated or revised. [JBoss Logging Tools documentation](https://jboss-logging.github.io/jboss-logging-tools/).
 
 Quarkus generates an injectable implementation for each catalog and registers the REST exception mappers at build time. Keep the error definitions in Java and use runtime configuration for project names, status overrides, and translations. QEEX is a standalone Quarkus REST extension, so projects can adopt it independently of Queryable's data filtering.
@@ -10,6 +16,8 @@ Quarkus generates an injectable implementation for each catalog and registers th
   - [1. Define a catalog](#1-define-a-catalog)
   - [2. Inject and use the catalog](#2-inject-and-use-the-catalog)
   - [3. Run the application and call the endpoints](#3-run-the-application-and-call-the-endpoints)
+- [Use QEEX with Quarkus 3.40.1](#use-qeex-with-quarkus-3401)
+- [Build and run in native mode](#build-and-run-in-native-mode)
 - [Serve errors in multiple languages](#serve-errors-in-multiple-languages)
   - [Format dates and decimal amounts](#format-dates-and-decimal-amounts)
 - [Override errors in application.properties](#override-errors-in-applicationproperties)
@@ -121,6 +129,43 @@ The first request returns HTTP 404 with the following JSON body. The second retu
   "language": "en"
 }
 ```
+
+## Use QEEX with Quarkus 3.40.1
+
+QEEX 1.0.0 declares Quarkus 4 as its baseline. We also verified the same artifact on Quarkus 3.40.1 with Java 21 in JVM mode. The application builds and starts with its Quarkus 3 BOM, but QEEX error responses fail at runtime unless Jackson 3 is on the classpath.
+
+Keep the QEEX dependency and add Jackson Databind 3.1.8 explicitly to your application's POM.
+
+```xml
+<dependency>
+    <groupId>tools.jackson.core</groupId>
+    <artifactId>jackson-databind</artifactId>
+    <version>3.1.8</version>
+</dependency>
+```
+
+With this dependency, the consumer passed five HTTP checks covering QEEX JSON, localized responses, RFC 9457 Problem Details, and unexpected errors. The extension descriptor still declares Quarkus 4, and CI currently uses Quarkus 4. See [Build and run in native mode](#build-and-run-in-native-mode) for the Quarkus 3.40.1 native check. Other Quarkus 3 releases remain unverified.
+
+## Build and run in native mode
+
+QEEX 1.0.0 passed seven HTTP checks on each of **Quarkus 4.0.1** and **Quarkus 3.40.1**. Both executables were built and tested on Linux ARM64 using Docker and Mandrel 25. The checks covered QEEX JSON, RFC 9457 Problem Details, headers, translations, and localized dates and decimals. The Quarkus 3.40.1 application included the [Jackson 3.1.8 dependency](#use-qeex-with-quarkus-3401).
+
+List the locales your application uses in `src/main/resources/application.properties` before building the executable.
+
+```properties
+quarkus.locales=en,it,fr
+```
+
+With only the build host's default locale included, both test applications could select the Italian message template but still formatted its date and amount using English conventions. Including the supported locales at build time produced the expected Italian output, such as `1.234,50` and `06 dicembre 2026`. [Quarkus locale configuration](https://quarkus.io/guides/all-config#quarkus-core_quarkus-locales)
+
+Run this command from your Quarkus application to reproduce the container build.
+
+```bash
+mvn package -Dquarkus.native.enabled=true -Dquarkus.native.container-build=true \
+  -Dquarkus.native.builder-image=quay.io/quarkus/ubi9-quarkus-mandrel-builder-image:jdk-25
+```
+
+The command creates a Linux executable under `target/`. Run it on a compatible Linux system or container. [Quarkus native build guide](https://quarkus.io/guides/building-native-image/)
 
 ## Serve errors in multiple languages
 
