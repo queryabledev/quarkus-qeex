@@ -5,6 +5,7 @@ import java.time.LocalDate;
 
 import dev.queryable.qeex.annotations.QeexExceptionBundle;
 import dev.queryable.qeex.annotations.QeexMessage;
+import dev.queryable.qeex.annotations.QeexProblemJson;
 import dev.queryable.qeex.exceptions.QeexWebException;
 
 @QeexExceptionBundle(project = "DEMO", language = "it")
@@ -20,6 +21,13 @@ public interface DemoErrors {
 
     @QeexMessage(id = 101, message = "Unexpected catalog error")
     QeexWebException internal();
+
+    @QeexProblemJson(id = 105, type = "https://example.com/problems/bad-hello", status = 400,
+            title = "Bad hello request", detail = "Invalid greeting: %s")
+    QeexWebException badHello(String greeting);
+
+    @QeexProblemJson(id = 106, status = 404)
+    QeexWebException missingGreeting();
 
     @QeexExceptionBundle(project = "DEMO")
     interface GlobalLanguage {

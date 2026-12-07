@@ -4,9 +4,24 @@ Inspired by the typed message bundles in JBoss Logging Tools, QEEX brings that p
 
 Quarkus generates an injectable implementation for each catalog and registers the REST exception mappers at build time. Keep the error definitions in Java and use runtime configuration for project names, status overrides, and translations. QEEX is a standalone Quarkus REST extension, so projects can adopt it independently of Queryable's data filtering.
 
+**Contents**
+
+- [Add QEEX to a Quarkus 4 project](#add-qeex-to-a-quarkus-4-project)
+  - [1. Define a catalog](#1-define-a-catalog)
+  - [2. Inject and use the catalog](#2-inject-and-use-the-catalog)
+  - [3. Run the application and call the endpoints](#3-run-the-application-and-call-the-endpoints)
+- [Serve errors in multiple languages](#serve-errors-in-multiple-languages)
+  - [Format dates and decimal amounts](#format-dates-and-decimal-amounts)
+- [Override errors in application.properties](#override-errors-in-applicationproperties)
+  - [Configure unexpected errors](#configure-unexpected-errors)
+- [Return RFC 9457 Problem Details](#return-rfc-9457-problem-details)
+  - [Try it in the integration test app](#try-it-in-the-integration-test-app)
+- [Catalogs in a separate Maven module](#catalogs-in-a-separate-maven-module)
+- [Migrating from the Queryable Maven plugin](#migrating-from-the-queryable-maven-plugin)
+
 ## Add QEEX to a Quarkus 4 project
 
-The examples use Java 21 and Quarkus 4.0.1. Install the current snapshot from this repository into your local Maven repository.
+The examples use Java 21 and Quarkus 4.0.1. Install QEEX from this repository into your local Maven repository.
 
 ```bash
 mvn install
@@ -18,7 +33,7 @@ In your Quarkus application, keep the Quarkus 4 BOM and Maven plugin. Add the QE
 <dependency>
     <groupId>dev.queryable.qeex</groupId>
     <artifactId>quarkus-qeex</artifactId>
-    <version>1.0.0-SNAPSHOT</version>
+    <version>1.0.0</version>
 </dependency>
 ```
 
@@ -194,6 +209,72 @@ qeex.default.language=en
 ```
 
 A bundle that omits its language can also use `qeex.default.language` for its catalog messages.
+
+## Return RFC 9457 Problem Details
+
+QEEX takes a declarative approach to Problem Details. Define the response with an annotation on a catalog method and let the generated bean produce RFC 9457-compatible JSON. [RFC 9457 on the IETF Datatracker](https://datatracker.ietf.org/doc/html/rfc9457)
+
+For developers who prefer constructing problems through a builder API, the Quarkiverse extension offers `HttpProblem.builder()`. [quarkus-http-problem](https://github.com/quarkiverse/quarkus-http-problem)
+
+Use `@QeexProblemJson` on a catalog method and import it from `dev.queryable.qeex.annotations`. A catalog can contain methods that use either annotation. Throw the returned `QeexWebException` or call `toResponse()`.
+
+```java
+@QeexProblemJson(
+    id = 105,
+    type = "https://api.example.com/problems/bad-hello",
+    status = 400,
+    title = "Bad hello request",
+    detail = "Invalid greeting: %s"
+)
+QeexWebException badHello(String greeting);
+```
+
+The HTTP response uses `application/problem+json`. Its `status` matches the HTTP status, and `detail` supports the same formatting as a QEEX message. The `id` identifies the entry for configuration overrides. Clients identify the problem type using `type`. If omitted, `type` defaults to `about:blank` and QEEX uses the HTTP status phrase when a title is available from the standard status table. Use `instance` to identify a specific occurrence. Omitted values for `detail` and `instance` are left out of the response.
+
+Configure Problem Details separately from `qeex.messages`. The available override fields are `type`, `title`, `status`, `detail`, and `instance`. Use a stable `type` URI to preserve client compatibility. The `language.<tag>.title` and `language.<tag>.detail` fields select translated text. Use `extensions.<name>` to add string values to the JSON object.
+
+```properties
+qeex.problems[0].id=105
+qeex.problems[0].status=422
+qeex.problems[0].language.it.title=Saluto non valido
+qeex.problems[0].language.it.detail=Il saluto "%s" non è valido
+qeex.problems[0].extensions.hello=world
+```
+
+With `Accept-Language: it`, the response for `badHello("world")` uses HTTP 422 and `Content-Language: it`.
+
+```json
+{
+  "type": "https://api.example.com/problems/bad-hello",
+  "title": "Saluto non valido",
+  "status": 422,
+  "detail": "Il saluto \"world\" non è valido",
+  "language": "it",
+  "hello": "world"
+}
+```
+
+Problem Details responses carry `Content-Language`. The response also includes the JSON `language` field when the problem has templates for more than one language.
+
+### Try it in the integration test app
+
+The demo catalog declares two `@QeexProblemJson` methods. The resource throws the first error and returns the second with `toResponse()`. [DemoErrors.java](integration-tests/src/main/java/dev/queryable/qeex/it/DemoErrors.java) · [DemoResource.java](integration-tests/src/main/java/dev/queryable/qeex/it/DemoResource.java)
+
+Build and start the demo from the repository root.
+
+```bash
+mvn verify
+java -jar integration-tests/target/quarkus-app/quarkus-run.jar
+```
+
+In another terminal, try both response paths.
+
+```bash
+curl -i -H 'Accept-Language: en' http://localhost:8080/errors/hello
+curl -i http://localhost:8080/errors/missing-greeting
+```
+
+The first request returns HTTP 422 with an English translation, an occurrence URI, and the `hello` extension member. Its catalog method declares HTTP 400, which the demo's configuration overrides. The second returns HTTP 404 with `type: about:blank` and omits the JSON `language` field. Both responses use `application/problem+json`. [Demo configuration](integration-tests/src/main/resources/application.properties)
 
 ## Catalogs in a separate Maven module
 

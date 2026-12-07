@@ -4,6 +4,7 @@ import static java.lang.reflect.Modifier.isAbstract;
 import static java.lang.reflect.Modifier.isPrivate;
 import static java.lang.reflect.Modifier.isStatic;
 
+import java.net.URI;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -21,6 +22,7 @@ import jakarta.ws.rs.Priorities;
 
 import dev.queryable.qeex.annotations.QeexExceptionBundle;
 import dev.queryable.qeex.annotations.QeexMessage;
+import dev.queryable.qeex.annotations.QeexProblemJson;
 import dev.queryable.qeex.exceptions.QeexWebException;
 import dev.queryable.qeex.runtime.CatalogErrors;
 import dev.queryable.qeex.runtime.DefaultExceptionMapper;
@@ -43,9 +45,13 @@ import io.quarkus.resteasy.reactive.spi.ExceptionMapperBuildItem;
 class QeexProcessor {
     private static final DotName BUNDLE = DotName.createSimple(QeexExceptionBundle.class);
     private static final DotName MESSAGE = DotName.createSimple(QeexMessage.class);
+    private static final DotName PROBLEM = DotName.createSimple(QeexProblemJson.class);
     private static final DotName EXCEPTION = DotName.createSimple(QeexWebException.class);
     private static final MethodDescriptor CREATE_ERROR = MethodDescriptor.ofMethod(CatalogErrors.class, "create",
             QeexWebException.class, String.class, String.class, int.class, int.class, String.class, Object[].class);
+    private static final MethodDescriptor CREATE_PROBLEM = MethodDescriptor.ofMethod(CatalogErrors.class, "createProblem",
+            QeexWebException.class, String.class, String.class, int.class, int.class, String.class, String.class,
+            String.class, String.class, Object[].class);
 
     @BuildStep
     FeatureBuildItem feature() {
@@ -84,7 +90,7 @@ class QeexProcessor {
             List<MethodInfo> methods = catalogMethods(index, catalog);
             Set<Integer> ids = new HashSet<>();
             for (MethodInfo method : methods) {
-                int id = intValue(method.annotation(MESSAGE), "id", -1);
+                int id = intValue(errorAnnotation(method), "id", -1);
                 if (id != -1 && !ids.add(id)) {
                     throw invalid(method, "duplicate error ID " + id + " in " + catalog.name());
                 }
@@ -95,7 +101,7 @@ class QeexProcessor {
                     .className(catalog.name() + "$$QeexCatalog").interfaces(catalog.name().toString()).build()) {
                 implementation.addAnnotation(ApplicationScoped.class);
                 for (MethodInfo method : methods) {
-                    var message = method.annotation(MESSAGE);
+                    var message = errorAnnotation(method);
                     int id = intValue(message, "id", -1);
                     if (id == -1) {
                         do {
@@ -103,7 +109,8 @@ class QeexProcessor {
                         } while (!ids.add(nextId));
                         id = nextId;
                     }
-                    int code = intValue(message, "code", 500);
+                    boolean problem = message.name().equals(PROBLEM);
+                    int code = intValue(message, problem ? "status" : "code", 500);
                     if (code < 100 || code > 599) {
                         throw invalid(method, "invalid HTTP status " + code);
                     }
@@ -112,12 +119,21 @@ class QeexProcessor {
                     for (int i = 0; i < arguments.length; i++) {
                         arguments[i] = body.getMethodParam(i);
                     }
-                    var template = message.value("message");
-                    var language = bundle.value("language");
-                    body.returnValue(body.invokeStaticMethod(CREATE_ERROR,
-                            body.load(bundle.value("project").asString()), body.load(language == null ? "" : language.asString()),
-                            body.load(id), body.load(code), body.load(template == null ? "" : template.asString()),
-                            body.marshalAsArray(Object.class, arguments)));
+                    var project = body.load(bundle.value("project").asString());
+                    var language = body.load(stringValue(bundle, "language", ""));
+                    var errorId = body.load(id);
+                    var status = body.load(code);
+                    var parameters = body.marshalAsArray(Object.class, arguments);
+                    if (problem) {
+                        String type = uriReference(method, message, "type", "about:blank");
+                        String instance = uriReference(method, message, "instance", "");
+                        body.returnValue(body.invokeStaticMethod(CREATE_PROBLEM, project, language, errorId, status,
+                                body.load(type), body.load(stringValue(message, "title", "")),
+                                body.load(stringValue(message, "detail", "")), body.load(instance), parameters));
+                    } else {
+                        body.returnValue(body.invokeStaticMethod(CREATE_ERROR, project, language, errorId, status,
+                                body.load(stringValue(message, "message", "")), parameters));
+                    }
                 }
             }
         }
@@ -139,8 +155,10 @@ class QeexProcessor {
                         || !signatures.add(method.name() + method.descriptor()) || !isAbstract(method.flags())) {
                     continue;
                 }
-                if (!method.hasAnnotation(MESSAGE) || !method.returnType().name().equals(EXCEPTION)) {
-                    throw invalid(method, "abstract catalog methods must declare @QeexMessage and return QeexWebException");
+                if (method.hasAnnotation(MESSAGE) == method.hasAnnotation(PROBLEM)
+                        || !method.returnType().name().equals(EXCEPTION)) {
+                    throw invalid(method, "abstract catalog methods must declare exactly one of @QeexMessage and "
+                            + "@QeexProblemJson and return QeexWebException");
                 }
                 methods.add(method);
             }
@@ -154,6 +172,26 @@ class QeexProcessor {
             }
         }
         return methods;
+    }
+
+    private static AnnotationInstance errorAnnotation(MethodInfo method) {
+        var problem = method.annotation(PROBLEM);
+        return problem == null ? method.annotation(MESSAGE) : problem;
+    }
+
+    private static String uriReference(MethodInfo method, AnnotationInstance annotation, String name, String fallback) {
+        String value = stringValue(annotation, name, fallback);
+        try {
+            URI.create(value);
+        } catch (IllegalArgumentException exception) {
+            throw invalid(method, name + " is not a valid URI reference: " + value);
+        }
+        return value;
+    }
+
+    private static String stringValue(AnnotationInstance annotation, String name, String fallback) {
+        var value = annotation.value(name);
+        return value == null ? fallback : value.asString();
     }
 
     private static int intValue(AnnotationInstance annotation, String name, int fallback) {

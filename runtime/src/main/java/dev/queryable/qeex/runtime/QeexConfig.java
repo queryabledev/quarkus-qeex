@@ -1,5 +1,6 @@
 package dev.queryable.qeex.runtime;
 
+import java.net.URI;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -24,6 +25,43 @@ public interface QeexConfig {
 
     /** Message and status overrides selected by error ID. */
     Optional<List<MessageOverride>> messages();
+
+    /** RFC 9457 overrides selected by error ID. */
+    Optional<List<ProblemOverride>> problems();
+
+    interface ProblemOverride {
+        /** The catalog error ID to override. */
+        int id();
+
+        /** URI reference for the problem type. */
+        Optional<URI> type();
+
+        /** The replacement HTTP status. */
+        OptionalInt status();
+
+        /** The replacement problem title. */
+        Optional<String> title();
+
+        /** The replacement detail template. */
+        Optional<String> detail();
+
+        /** URI reference for this occurrence. */
+        Optional<URI> instance();
+
+        /** Translations keyed by language tag. */
+        Map<String, ProblemTranslation> language();
+
+        /** Additional string members of the Problem Details object. */
+        Map<String, String> extensions();
+    }
+
+    interface ProblemTranslation {
+        /** The translated title. */
+        Optional<String> title();
+
+        /** The translated detail template. */
+        Optional<String> detail();
+    }
 
     interface Defaults {
         /** Error ID for unexpected errors. */

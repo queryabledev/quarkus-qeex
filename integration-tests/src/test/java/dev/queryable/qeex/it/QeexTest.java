@@ -148,6 +148,46 @@ class QeexTest {
         }
     }
 
+    @Test
+    void mapsTranslatedProblemDetailsWithConfiguredOverrides() throws Exception {
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            var response = client.send(request("/errors/hello").header("Accept-Language", "en").build(),
+                    BodyHandlers.ofString());
+            assertEquals(422, response.statusCode());
+            assertEquals("application/problem+json", response.headers().firstValue("Content-Type").orElseThrow());
+            assertEquals("en", response.headers().firstValue("Content-Language").orElseThrow());
+            assertEquals("Accept-Language, language", response.headers().firstValue("Vary").orElseThrow());
+
+            var problem = JSON.readTree(response.body());
+            assertEquals("https://example.com/problems/bad-hello", problem.get("type").asString());
+            assertTrue(problem.get("status").isIntegralNumber());
+            assertEquals(422, problem.get("status").asInt());
+            assertEquals("Bad hello request", problem.get("title").asString());
+            assertEquals("Greeting \"world\" is invalid", problem.get("detail").asString());
+            assertEquals("/hello/occurrences/123", problem.get("instance").asString());
+            assertEquals("world", problem.get("hello").asString());
+            assertEquals("en", problem.get("language").asString());
+        }
+    }
+
+    @Test
+    void returnsMonolingualProblemDetailsDirectly() throws Exception {
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            var response = client.send(request("/errors/missing-greeting").build(), BodyHandlers.ofString());
+            assertEquals(404, response.statusCode());
+            assertEquals("application/problem+json", response.headers().firstValue("Content-Type").orElseThrow());
+            assertEquals("it", response.headers().firstValue("Content-Language").orElseThrow());
+
+            var problem = JSON.readTree(response.body());
+            assertEquals("about:blank", problem.get("type").asString());
+            assertEquals("Not Found", problem.get("title").asString());
+            assertEquals(404, problem.get("status").asInt());
+            assertTrue(problem.path("instance").isMissingNode());
+            assertTrue(problem.path("detail").isMissingNode());
+            assertTrue(problem.path("language").isMissingNode());
+        }
+    }
+
     private HttpRequest.Builder request(String path) {
         return HttpRequest.newBuilder(base.resolve(path));
     }

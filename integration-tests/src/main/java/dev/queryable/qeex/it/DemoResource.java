@@ -60,6 +60,18 @@ public class DemoResource {
     }
 
     @GET
+    @Path("/hello")
+    public void hello() throws QeexWebException {
+        throw errors.badHello("world");
+    }
+
+    @GET
+    @Path("/missing-greeting")
+    public Response missingGreeting() {
+        return errors.missingGreeting().toResponse();
+    }
+
+    @GET
     @Path("/unexpected")
     public void unexpected() {
         throw new IllegalStateException("Internal application detail");
